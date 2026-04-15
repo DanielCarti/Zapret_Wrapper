@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Zapret GUI Manager v0.5</title>
+    <style>
+        :root {
+            --bg-color: #1a1a1a; --card-bg: #2d2d2d; --text-color: #e0e0e0; --sub-text: #888;
+            --btn-bg: #3d3d3d; --accent-blue: #2196f3; --accent-red: #f44336; --border-color: #444;
+        }
+        [data-theme="light"] {
+            --bg-color: #f0f2f5; --card-bg: #ffffff; --text-color: #1c1e21; --sub-text: #606770;
+            --btn-bg: #e4e6eb; --accent-blue: #007bff; --accent-red: #dc3545; --border-color: #ddd;
+        }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif; background-color: var(--bg-color);
+            color: var(--text-color); margin: 0; display: flex; justify-content: center; align-items: center;
+            height: 100vh; transition: 0.3s; overflow: hidden;
+        }
+        .container {
+            width: 500px; background: var(--card-bg); padding: 20px 25px; border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.2); position: relative;
+        }
+        .toolbar { display: flex; justify-content: flex-end; gap: 10px; margin-bottom: 10px; }
+        .toggle-btn {
+            background: var(--btn-bg); border: 1px solid var(--border-color); color: var(--text-color);
+            padding: 6px 12px; border-radius: 6px; cursor: pointer;
+        }
+        .status-header { text-align: center; padding-bottom: 15px; border-bottom: 1px solid var(--border-color); margin-bottom: 15px; }
+        .status-indicator { font-size: 1.1rem; font-weight: 800; color: var(--accent-red); }
+        .section-header { display: flex; align-items: center; margin-bottom: 8px; }
+        .section-title { font-size: 0.75rem; color: var(--sub-text); text-transform: uppercase; }
+        .strategy-scroll {
+            height: 140px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+            margin-bottom: 15px; border: 1px solid var(--border-color); padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.1);
+        }
+        .strategy-scroll::-webkit-scrollbar { width: 6px; }
+        .strategy-scroll::-webkit-scrollbar-thumb { background: var(--sub-text); border-radius: 10px; }
+        button.main-btn {
+            background: var(--btn-bg); border: 1px solid var(--border-color); color: var(--text-color);
+            padding: 8px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; transition: 0.2s;
+        }
+        button.main-btn:hover { background: var(--accent-blue); color: white; border-color: transparent; }
+        .sys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .primary { background: var(--accent-blue) !important; color: white !important; border: none !important; }
+        .danger { background: var(--accent-red) !important; color: white !important; border: none !important; }
+        
+        .tooltip-icon {
+            display: inline-block; width: 16px; height: 16px; background: var(--accent-blue); color: white;
+            border-radius: 50%; font-size: 11px; line-height: 16px; text-align: center; margin-left: 8px; cursor: help; position: relative;
+        }
+        .tooltip-icon:hover::after {
+            content: attr(data-tip); position: absolute; bottom: 25px; left: 50%; transform: translateX(-50%);
+            background: #333; color: #fff; padding: 10px; border-radius: 6px; width: 240px; font-size: 12px; z-index: 100; text-transform: none; line-height: 1.4;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5); font-weight: normal;
+        }
+
+        .settings-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.85rem; }
+        .footer { text-align: center; font-size: 0.7rem; color: var(--sub-text); margin-top: 15px; }
+
+        #modal-overlay {
+            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85); border-radius: 12px; z-index: 1000; flex-direction: column; padding: 20px; box-sizing: border-box;
+        }
+        #modal-log {
+            flex: 1; background: #000; color: #0f0; font-family: monospace; font-size: 0.75rem;
+            padding: 10px; border-radius: 6px; overflow-y: auto; border: 1px solid #444; white-space: pre-wrap; margin-bottom: 10px;
+        }
+        #modal-actions { display: none; gap: 10px; margin-bottom: 10px; }
+    </style>
+</head>
+<body data-theme="dark">
+
+<div class="container">
+    <div id="modal-overlay">
+        <div class="section-title" id="modal-title" style="color:white">Выполнение...</div>
+        <div id="modal-log"></div>
+        <div id="modal-actions"></div>
+        <button class="main-btn" onclick="closeModal()" id="t-modal-close">Закрыть</button>
+    </div>
+
+    <div class="toolbar">
+        <button class="toggle-btn" onclick="toggleTheme()" id="themeBtn">🌙</button>
+        <button class="toggle-btn" onclick="toggleLang()" id="langBtn">RU</button>
+    </div>
+
+    <div class="status-header">
+        <div class="section-title" id="t-status-label">Состояние системы</div>
+        <div class="status-indicator" id="t-status-val">● ПРОВЕРКА...</div>
+    </div>
+
+    <div class="section-header">
+        <div class="section-title" id="t-strat-label">Выбор стратегии (Тест)</div>
+        <span class="tooltip-icon" id="tip-strat" data-tip="">?</span>
+    </div>
+    <div class="strategy-scroll" id="strategyList"></div>
+
+    <div id="download-overlay" style="display:none; text-align:center; padding: 20px; border: 2px dashed var(--accent-blue); border-radius: 12px; margin-bottom: 15px;">
+        <div style="margin-bottom:10px;" id="t-missing-text">Компоненты ядра не найдены</div>
+        <button class="main-btn primary" onclick="downloadCore()" id="t-download-btn">Скачать ядро</button>
+    </div>
+
+    <div class="section-header">
+        <div class="section-title" id="t-sys-label">Управление службой</div>
+        <span class="tooltip-icon" id="tip-sys" data-tip="">?</span>
+    </div>
+    <div class="sys-grid">
+        <button class="main-btn primary" id="t-install" onclick="showInstallPick()">Установить службу</button>
+        <button class="main-btn danger" id="t-remove" onclick="removeService()">Удалить службу</button>
+        <button class="main-btn" id="t-status-btn" onclick="checkDetailedStatus()">Проверить статус</button>
+        <button class="main-btn" id="t-diag" onclick="runDiag()">Диагностика</button>
+    </div>
+
+    <div class="section-header">
+        <div class="section-title" id="t-upd-label">Обновления и кэш</div>
+        <span class="tooltip-icon" id="tip-upd" data-tip="">?</span>
+    </div>
+    <div class="sys-grid">
+        <button class="main-btn" id="t-upd-ipset" onclick="updateIPSet()">База IP</button>
+        <button class="main-btn" id="t-upd-core" onclick="checkUpdates()">Ядро</button>
+        <button class="main-btn" id="t-clear-disc" onclick="clearDiscord()">Кэш Discord</button>
+        <button class="main-btn" id="t-tests" onclick="runTests()">Тесты Flowseal</button>
+    </div>
+
+    <div class="section-title" id="t-conf-label">Настройки</div>
+    <div class="settings-row">
+        <span><span id="t-game-filt-label">Game Filter</span> <span class="tooltip-icon" id="tip-game" data-tip="">?</span></span>
+        <input type="checkbox" id="game-filter-check" onchange="updateConfig()">
+    </div>
+    <div class="settings-row">
+        <span><span id="t-auto-upd-label">Авто-обновление</span> <span class="tooltip-icon" id="tip-auto" data-tip="">?</span></span>
+        <input type="checkbox" id="auto-upd-check" onchange="updateConfig()">
+    </div>
+    <div class="settings-row">
+        <span><span id="t-ipset-mode-label">IPSet Mode</span> <span class="tooltip-icon" id="tip-ipset" data-tip="">?</span></span>
+        <select id="ipset-select" onchange="updateConfig()" style="background:var(--btn-bg); color:var(--text-color); border:1px solid var(--border-color); border-radius:4px;">
+            <option value="none">None</option>
+            <option value="loaded">Loaded</option>
+            <option value="any">Any</option>
+        </select>
+    </div>
+
+    <div class="footer">
+        <span onclick="openHosts()" style="cursor:pointer; text-decoration:underline;" id="t-hosts">Редактор хостов</span> | 
+        <span id="t-footer">Версия 0.5 | Ядро v...</span>
+    </div>
+</div>
+
+<script>
+    let selectedStrategy = "";
+    let currentLang = 'RU';
+    let currentTheme = 'dark';
+
+    const langData = {
+        'RU': {
+            'status-label': 'Состояние системы',
+            'status-val-off': '● ОБХОД ВЫКЛЮЧЕН',
+            'status-val-svc': '● ОБХОД ЗАПУЩЕН (Служба)',
+            'status-val-test': '● ОБХОД ЗАПУЩЕН (Тест)',
+            'strat-label': 'Выбор стратегии (Тест)',
+            'sys-label': 'Управление службой',
+            'install': 'Установить службу',
+            'remove': 'Удалить службу',
+            'status-btn': 'Статус',
+            'diag': 'Диагностика',
+            'tests': 'Тесты Flowseal',
+            'upd-label': 'Обновления и кэш',
+            'upd-ipset': 'База IP',
+            'upd-core': 'Ядро',
+            'clear-disc': 'Кэш Discord',
+            'conf-label': 'Настройки',
+            'game-filt': 'Game Filter',
+            'auto-upd': 'Авто-обновление',
+            'ipset-mode': 'IPSet Mode',
+            'hosts': 'Редактор хостов',
+            'missing': 'Компоненты ядра не найдены',
+            'download': 'Скачать ядро',
+            'modal-exec': 'Выполнение...',
+            'modal-close': 'Закрыть',
+            'strat-not-found': 'Стратегии не найдены',
+            'pick-strat': 'Выберите стратегию для установки:',
+            'tip-strat': 'Запуск обхода в ручном режиме (консоль). При закрытии консоли обход прекратится.',
+            'tip-sys': 'Управление постоянной службой Windows. Она работает в фоне и запускается сама.',
+            'tip-upd': 'Обновление списков заблокированных ресурсов и самого движка обхода.',
+            'tip-game': 'Включает обход для UDP/игр. Помогает, если в играх не работает голосовой чат.',
+            'tip-auto': 'Проверять наличие новых версий ядра при каждом запуске программы.',
+            'tip-ipset': 'None: фильтр по доменам. Any: все IP (макс. обход). Loaded: по вашим спискам.'
+        },
+        'EN': {
+            'status-label': 'System Status',
+            'status-val-off': '● BYPASS STOPPED',
+            'status-val-svc': '● BYPASS RUNNING (Service)',
+            'status-val-test': '● BYPASS RUNNING (Test)',
+            'strat-label': 'Select Strategy (Test)',
+            'sys-label': 'Service Management',
+            'install': 'Install Service',
+            'remove': 'Remove Service',
+            'status-btn': 'Status',
+            'diag': 'Diagnostics',
+            'tests': 'Flowseal Tests',
+            'upd-label': 'Updates & Cache',
+            'upd-ipset': 'IP Base',
+            'upd-core': 'Core',
+            'clear-disc': 'Clear Discord Cache',
+            'conf-label': 'Settings',
+            'game-filt': 'Game Filter',
+            'auto-upd': 'Auto-Update',
+            'ipset-mode': 'IPSet Mode',
+            'hosts': 'Hosts Editor',
+            'missing': 'Core components not found',
+            'download': 'Download Core',
+            'modal-exec': 'Executing...',
+            'modal-close': 'Close',
+            'strat-not-found': 'Strategies not found',
+            'pick-strat': 'Select strategy to install:',
+            'tip-strat': 'Manual bypass start (console). Bypass stops when console is closed.',
+            'tip-sys': 'Manage persistent Windows service. Runs in background and starts with Windows.',
+            'tip-upd': 'Update blocked resource lists and the bypass engine itself.',
+            'tip-game': 'Enable bypass for UDP/Gaming. Helps if voice chats in games are blocked.',
+            'tip-auto': 'Check for new core versions every time the app starts.',
+            'tip-ipset': 'None: domain filter. Any: all IPs (max bypass). Loaded: use your IP lists.'
+        }
+    };
+
+    function openModal(title) {
+        document.getElementById('modal-title').innerText = title;
+        document.getElementById('modal-log').innerText = "";
+        document.getElementById('modal-actions').style.display = 'none';
+        document.getElementById('modal-overlay').style.display = 'flex';
+    }
+    
+    function addLog(msg, color) { 
+        const log = document.getElementById('modal-log');
+        const span = document.createElement('span');
+        span.style.color = color || '#0f0';
+        span.innerText = msg + "\n";
+        log.appendChild(span);
+        log.scrollTop = log.scrollHeight;
+    }
+    
+    function closeModal() { document.getElementById('modal-overlay').style.display = 'none'; }
+
+    async function downloadCore() {
+        const res = await window.pywebview.api.download_zapret();
+        if (res.status === 'success') {
+            loadStrategies();
+            checkStatus();
+            updateVersion();
+        }
+    }
+
+    async function updateVersion() {
+        const ver = await window.pywebview.api.get_core_version();
+        document.getElementById('t-footer').innerText = `Версия 0.5 | Ядро v${ver}`;
+    }
+
+    async function showInstallPick() {
+        const data = langData[currentLang];
+        openModal(data['pick-strat']);
+        const container = document.getElementById('modal-actions');
+        container.style.display = 'grid';
+        container.style.gridTemplateColumns = '1fr 1fr';
+        container.innerHTML = "";
+        
+        const strategies = await window.pywebview.api.get_available_strategies();
+        strategies.forEach(s => {
+            const btn = document.createElement('button');
+            btn.className = 'main-btn';
+            btn.innerText = s;
+            btn.onclick = () => {
+                container.style.display = 'none';
+                window.pywebview.api.install_service(s);
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    function updateUI() {
+        const data = langData[currentLang];
+        document.getElementById('t-status-label').innerText = data['status-label'];
+        document.getElementById('t-strat-label').innerText = data['strat-label'];
+        document.getElementById('t-sys-label').innerText = data['sys-label'];
+        document.getElementById('t-install').innerText = data['install'];
+        document.getElementById('t-remove').innerText = data['remove'];
+        document.getElementById('t-status-btn').innerText = data['status-btn'];
+        document.getElementById('t-diag').innerText = data['diag'];
+        document.getElementById('t-tests').innerText = data['tests'];
+        document.getElementById('t-upd-label').innerText = data['upd-label'];
+        document.getElementById('t-upd-ipset').innerText = data['upd-ipset'];
+        document.getElementById('t-upd-core').innerText = data['upd-core'];
+        document.getElementById('t-clear-disc').innerText = data['clear-disc'];
+        document.getElementById('t-conf-label').innerText = data['conf-label'];
+        document.getElementById('t-hosts').innerText = data['hosts'];
+        document.getElementById('t-missing-text').innerText = data['missing'];
+        document.getElementById('t-download-btn').innerText = data['download'];
+        document.getElementById('t-game-filt-label').innerText = data['game-filt'];
+        document.getElementById('t-auto-upd-label').innerText = data['auto-upd'];
+        document.getElementById('t-ipset-mode-label').innerText = data['ipset-mode'];
+        document.getElementById('t-modal-close').innerText = data['modal-close'];
+        
+        document.getElementById('tip-strat').setAttribute('data-tip', data['tip-strat']);
+        document.getElementById('tip-sys').setAttribute('data-tip', data['tip-sys']);
+        document.getElementById('tip-upd').setAttribute('data-tip', data['tip-upd']);
+        document.getElementById('tip-game').setAttribute('data-tip', data['tip-game']);
+        document.getElementById('tip-auto').setAttribute('data-tip', data['tip-auto']);
+        document.getElementById('tip-ipset').setAttribute('data-tip', data['tip-ipset']);
+        
+        checkStatus();
+    }
+
+    async function checkStatus() {
+        if (!window.pywebview) return;
+        const zap = await window.pywebview.api.check_zapret();
+        if (!zap) {
+            document.getElementById('strategyList').style.display = 'none';
+            document.getElementById('download-overlay').style.display = 'block';
+            return;
+        }
+        document.getElementById('strategyList').style.display = 'grid';
+        document.getElementById('download-overlay').style.display = 'none';
+
+        const status = await window.pywebview.api.get_status();
+        const indicator = document.getElementById('t-status-val');
+        const data = langData[currentLang];
+
+        if (status.service === "RUNNING") {
+            indicator.innerText = data['status-val-svc'];
+            indicator.style.color = '#4caf50';
+        } else if (status.process === "RUNNING") {
+            indicator.innerText = data['status-val-test'];
+            indicator.style.color = '#ff9800';
+        } else {
+            indicator.innerText = data['status-val-off'];
+            indicator.style.color = 'var(--accent-red)';
+        }
+    }
+
+    async function loadStrategies() {
+        if (!window.pywebview) return;
+        const container = document.getElementById('strategyList');
+        const list = await window.pywebview.api.get_available_strategies();
+        container.innerHTML = list.length ? "" : langData[currentLang]['strat-not-found'];
+        list.forEach(s => {
+            const btn = document.createElement('button');
+            btn.className = 'main-btn'; btn.innerText = s;
+            if (s === selectedStrategy) btn.classList.add('primary');
+            btn.onclick = () => {
+                selectedStrategy = s;
+                document.querySelectorAll('#strategyList button').forEach(b=>b.classList.remove('primary'));
+                btn.classList.add('primary');
+                window.pywebview.api.test_strategy(s);
+            };
+            container.appendChild(btn);
+        });
+    }
+
+    function removeService() { window.pywebview.api.remove_service(); }
+    function runDiag() { window.pywebview.api.run_diagnostics(); }
+    function runTests() { window.pywebview.api.run_tests(); }
+    function checkDetailedStatus() { window.pywebview.api.get_detailed_status(); }
+    function updateIPSet() { window.pywebview.api.update_ipset_list(); }
+    function checkUpdates() { window.pywebview.api.check_core_updates(); }
+    function clearDiscord() { window.pywebview.api.clear_discord_cache(); }
+    function openHosts() { window.pywebview.api.open_hosts_editor(); }
+
+    function updateConfig() {
+        const game = document.getElementById('game-filter-check').checked;
+        const auto = document.getElementById('auto-upd-check').checked;
+        const ipset = document.getElementById('ipset-select').value;
+        window.pywebview.api.update_config(game, ipset, auto);
+    }
+
+    async function initSettings() {
+        const config = await window.pywebview.api.get_config();
+        document.getElementById('game-filter-check').checked = config.game_filter;
+        document.getElementById('auto-upd-check').checked = config.auto_update;
+        document.getElementById('ipset-select').value = config.ipset_mode;
+        currentLang = config.lang || 'RU';
+        document.getElementById('langBtn').innerText = currentLang;
+        updateUI();
+        updateVersion();
+    }
+
+    function toggleTheme() {
+        currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        document.body.setAttribute('data-theme', currentTheme);
+        document.getElementById('themeBtn').innerText = currentTheme === 'dark' ? '🌙' : '☀️';
+    }
+
+    function toggleLang() {
+        currentLang = currentLang === 'RU' ? 'EN' : 'RU';
+        document.getElementById('langBtn').innerText = currentLang;
+        updateUI();
+        updateConfig();
+    }
+
+    window.addEventListener('pywebviewready', () => {
+        initSettings();
+        loadStrategies();
+        setInterval(checkStatus, 3000);
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Zapret components (downloaded by user)
+zapret/
+
+# Configuration and state
+gui_config.json
+*.zip
+temp_extract/
+
+# Python environment
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# IDE files
+.idea/
+.vscode/
